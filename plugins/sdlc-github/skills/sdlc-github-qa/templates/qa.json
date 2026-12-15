@@ -1,0 +1,52 @@
+{
+  "version": 1,
+  "repository": "owner/repo",
+  "target": "PR #12 | branch <name> | <default branch>",
+  "commit": "<full sha that was checked>",
+  "run_at": "YYYY-MM-DD HH:MM UTC",
+  "tests": {
+    "status": "passed | failed | no_tests | not_run",
+    "command": "",
+    "passed": 0,
+    "failed": 0,
+    "skipped": 0,
+    "note": ""
+  },
+  "tdd": {
+    "status": "assessed | not_applicable",
+    "changed_source": [],
+    "untested": [],
+    "note": ""
+  },
+  "static": {
+    "status": "assessed | no_linter | not_run",
+    "command": "",
+    "errors": 0,
+    "warnings": 0,
+    "note": ""
+  },
+  "typescript": {
+    "status": "assessed | not_applicable | not_assessed",
+    "via": "typescript-lsp | tsc",
+    "errors": 0,
+    "note": ""
+  },
+  "review": {
+    "status": "assessed | not_run",
+    "level": "medium",
+    "findings": [
+      {"severity": "important | pre_existing | nit", "file": "", "line": 0, "summary": ""}
+    ],
+    "note": ""
+  },
+  "security": {
+    "status": "assessed | not_run",
+    "findings": [
+      {"severity": "high | medium | low", "source": "security-guidance | code-review | read", "file": "", "line": 0, "summary": ""}
+    ],
+    "dismissed": [
+      {"file": "", "warning": "", "why": ""}
+    ],
+    "note": ""
+  }
+}

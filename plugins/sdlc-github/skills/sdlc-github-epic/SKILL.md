@@ -43,6 +43,19 @@ Two things hold the pieces together, and both are files in the repository:
 - Everything in the `sdlc-github` skill still applies inside a piece: build the
   approved plan, never edit it, and report only what a check's exit code says.
 
+## Optional skills
+
+Two skills sharpen the design when this session has them. Neither is required: without
+them, the steps below work as written.
+
+| Skill | It is there when | Used in |
+| :-- | :-- | :-- |
+| Context7 (`context7` plugin) | tools with `context7` in their name are in this session (`resolve-library-id`, then the docs query) | step 1: current library facts |
+| Frontend-design (`frontend-design`) | `frontend-design` is in the skill list | step 1: the visual direction of new screens |
+
+Note in step 0 which are present. Say in the design pull request (step 2) which you
+used, so the user knows where the Facts and the visual rules came from.
+
 ## 0. Check the ground
 
 1. The repository is set up for the pipeline (`.github/workflows/sdlc.yml` on
@@ -60,7 +73,8 @@ Two things hold the pieces together, and both are files in the repository:
    If it prints 0, tell the user the caller is pinned to an older pipeline, and
    ask them to move it to a version with design references. Without them, fall
    back to naming the document and the piece in the issue title (step 3).
-3. Look for an epic already under way: `ls sdlc/epics/ docs/` on the default
+3. Note which optional skills (above) this session has.
+4. Look for an epic already under way: `ls sdlc/epics/ docs/` on the default
    branch. If the status file exists, read it and go to the step it says is
    next (see "Resume").
 
@@ -79,6 +93,24 @@ Then decide the pieces.
 - depends only on earlier pieces;
 - stays in one layer where it can. A usual order is data, then API, then the
   screens that use it, then the screens that build on those.
+
+**Library facts, with Context7 when present.** For each library the pieces will call
+in a way the code doesn't already show (a new API, a pinned version newer than what
+you know, a framework that changed recently), look up the version the project pins
+(lockfile or manifest), then query Context7 for that library and version. Put what
+the plan needs in `## Facts the plan must not guess`, each with its source:
+`(Context7: <library>@<version>)`. Without Context7, read the installed package's
+source or type stubs instead and name that path as the source. Never put a library
+fact in the document from memory alone.
+
+**Screens, with Frontend-design when present.** When the epic adds or reshapes screens,
+invoke the `frontend-design` skill before you write their pieces. Settle the visual
+direction with it, starting from the project's existing theme files and components,
+and with the user among the open decisions below. Write the result as a
+`**Look and feel**` line in `## Rules for every piece`: the theme file to extend, the
+colour and type tokens, the layout and component patterns, and what must not change.
+Every screen piece then follows one direction. Without Frontend-design, that line
+names the existing styles to follow and says no new visual direction is in scope.
 
 **Settle the open decisions now.** List every choice the requirement leaves
 open (names, who may do what, where a screen lives, what is out of scope) and
@@ -123,7 +155,8 @@ the whole anchor (`#piece-1-<name>`), or two-digit numbers.
 
 Commit the two files on your working branch and open a pull request into the
 default branch, titled `<Epic name>: design in N pieces`. In the body list the
-pieces, one line each, and the decisions you made that the user didn't state.
+pieces, one line each, the decisions you made that the user didn't state, and
+which optional skills you used.
 
 Then stop and tell the user: this is the review that matters most, because
 every later run follows this document exactly. Apply their changes on the same

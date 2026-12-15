@@ -2,12 +2,13 @@
 
 Automated software development with AI through GitHub Actions.
 
-A Claude plugin with five skills. `sdlc-github-setup` makes a repository ready for the
+A Claude plugin with six skills. `sdlc-github-setup` makes a repository ready for the
 pipeline, `sdlc-github` takes a feature from a one-line idea to a reviewed pull request
 through the [SDLC Pipeline](https://github.com/ly2xxx/.github) on GitHub Actions, and
 `sdlc-github-epic` breaks a feature too big for one run into pieces and builds them in order.
 `sdlc-dependabot-setup` and `sdlc-dependabot-remediate` track a repository's Dependabot alerts
-in one issue and fix them through the pipeline. Ollama writes the intent, spec and plan; Claude builds the approved plan one
+in one issue and fix them through the pipeline, and `sdlc-github-qa` scores a pull request, a
+branch or a whole repository for quality from 0 to 100. Ollama writes the intent, spec and plan; Claude builds the approved plan one
 phase at a time, each phase on its own branch and pull request; deterministic checks decide
 whether each phase, and the whole feature, is done. Claude never marks its own work as passed.
 
@@ -73,6 +74,36 @@ and builds them with the epic skill. Each piece is first made to work in a scrat
 design is written from what passed, so the pipeline's plan has nothing to guess. You review the
 design and each piece as for any epic. Its helper scripts (`manifest.py`, `newest_working.py`,
 `pin_advisories.py`, `alert_facts.py`) are standard-library Python beside the skill.
+
+### Quality control
+
+> use sdlc-github-qa on pull request 12
+
+scores the target from 0 to 100 and explains every point lost. It runs the project's tests and
+linters as its CI does, reviews the code with the **Code-review** skill, scans it with the
+**Security Guidance** plugin's hook, and holds every claim to **Superpowers**'
+verification-before-completion; when the code has TypeScript and **typescript-lsp** is installed,
+the type errors count too. The first three are required: the skill stops and says how to add a
+missing one. A fixed formula, `scripts/qa_score.py` beside the skill, turns the results into the
+score, so two runs on the same commit agree:
+
+| Category | Points | Loses points for |
+| :-- | --: | :-- |
+| Tests | 25 | each failing test (a failing or unrun suite caps the score at 59) |
+| Changes have tests | 10 | each changed source file with no test change (pull requests and branches) |
+| Static checks | 15 | lint errors, and lint warnings by the 25 |
+| TypeScript | 10 | type errors (only when the code has TypeScript) |
+| Code review | 20 | findings by severity (an important one caps the score at 74) |
+| Security | 20 | findings by severity (a high one caps the score at 59) |
+
+A category that doesn't apply leaves the total. Grades: A 90+, B 75+, C 60+, D below; the
+default gate is 75. For continuous quality control it can post the report on the pipeline's pull
+request, keep one `sdlc-qa` issue with the score history, run on a schedule, and turn findings
+into `sdlc-github` runs. It asks before it posts anything.
+
+In an epic, `sdlc-github-epic` also uses **Context7** for current library facts and
+**Frontend-design** for the look of new screens when the session has them; without them it works
+as before.
 
 ## Set up your repository
 
@@ -148,6 +179,10 @@ Claude:
   updates them after each piece;
 - for Dependabot alerts, pushes the monitor workflow, comments `/refresh` on its issue, and
   reads the issue;
+- for quality control, checks the target out in a separate worktree, runs your tests and
+  linters there, and runs the Security Guidance plugin's own hook over the files with a scratch
+  home directory; only if you agree, posts the report on the pull request, keeps the `sdlc-qa`
+  issue, and opens `sdlc` issues for the fixes;
 - reads workflow runs and their logs.
 
 It sends nothing anywhere else. The pipeline itself calls Ollama Cloud from GitHub Actions with
