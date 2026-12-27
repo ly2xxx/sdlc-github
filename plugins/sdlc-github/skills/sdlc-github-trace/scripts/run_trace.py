@@ -19,6 +19,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+import trace_asked
 import trace_evidence
 import trace_page
 import trace_record
@@ -107,8 +108,43 @@ def trace(github: GitHub, text: str) -> trace_record.Task:
                              pull["html_url"] if pull else "", "merged" if merged else pull["state"] if pull else "no pull request",
                              runs, between, missing=missing)
     if commits:
+        asked(github, task, found, commits, missing)
         evidence(github, task, file(f"{folder}/plan.md", ref), pull, found)
     return task
+
+
+def asked(github: GitHub, task: trace_record.Task, found: list[dict], commits: list[dict], missing: list[str]) -> None:
+    """The parts of each question for the three documents, worked out again."""
+    by_url = {run["html_url"]: run for run in found}
+    for run in task.runs:
+        stages = [span for span in run.spans if span.attributes.get("command") == "stage" and any(one.parent_id == span.span_id for one in run.spans)]
+        try:
+            with tempfile.TemporaryDirectory() as folder:
+                script = tree = None
+                for span in stages:
+                    name, at = span.attributes["stage"], f"sdlc/features/{task.feature}"
+                    made = next((one for one in commits if one["commit"]["message"].startswith(f"sdlc({task.feature}): {name}\n") and
+                                 span.start_time <= when(one["commit"]["committer"]["date"]) <= span.end_time + timedelta(minutes=1)), None)
+                    if not made:
+                        continue
+                    before = made["parents"][0]["sha"]
+                    if not tree:
+                        script = trace_asked.pipeline(by_url[run.run_url], Path(folder, "pipeline"))
+                        tree = trace_asked.unpack(github.archive(before), Path(folder, "repository"))
+                    for one in ("intent.md", "spec.md", "plan.md"):
+                        there = tree / at / one
+                        try:
+                            text = github.file(f"{at}/{one}", before)
+                            there.parent.mkdir(parents=True, exist_ok=True)
+                            there.write_text(text, encoding="utf-8")
+                        except Unavailable:
+                            there.unlink(missing_ok=True)
+                    parts = trace_asked.parts(script, tree, name, at, span.attributes)
+                    for one in run.spans:
+                        if one.parent_id == span.span_id and one.call:
+                            one.call.parts = parts
+        except (Unavailable, OSError, ValueError, StopIteration, trace_asked.subprocess.TimeoutExpired, trace_asked.tarfile.TarError) as why:
+            missing.append(f"What the model was shown for the documents: {why}")
 
 
 def evidence(github: GitHub, task: trace_record.Task, plan: str, pull: dict | None, found: list[dict]) -> None:
