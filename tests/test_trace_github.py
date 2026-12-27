@@ -44,6 +44,36 @@ def test_a_servers_error_is_tried_again(monkeypatch):
     assert GitHub("someone/greeting").json("pulls") == [] and len(tries) == 3
 
 
+def test_a_newer_gh_is_told_once_that_logs_have_colours(monkeypatch):
+    asked = []
+
+    def gh(command, **options):
+        asked.append(command)
+
+        class Done:
+            told = "--allow-escape-sequences" in command
+            returncode, stdout = int(not told), b"\x1b[36;1mFeature\x1b[0m\x07 x\n" if told else b""
+            stderr = b"" if told else b"the response contains terminal escape sequences; pass --allow-escape-sequences to output it anyway"
+        return Done
+    monkeypatch.setattr("trace_github.subprocess.run", gh)
+    github = GitHub("someone/greeting")
+    assert (github.log(1), github.log(2)) == ("Feature x\n", "Feature x\n")
+    assert [("--allow-escape-sequences" in one, one[-1][-7:]) for one in asked] == [(False, "/1/logs"), (True, "/1/logs"), (True, "/2/logs")]
+
+
+def test_requests_at_the_same_time_all_learn_it(monkeypatch):
+    github = GitHub("someone/greeting")
+
+    def gh(command, **options):
+        class Done:
+            told = "--allow-escape-sequences" in command
+            returncode, stdout, stderr = int(not told), b"x", b"" if told else b"pass --allow-escape-sequences to output it anyway"
+        github._raw = ["--allow-escape-sequences"]   # what another request does while this one is on its way
+        return Done
+    monkeypatch.setattr("trace_github.subprocess.run", gh)
+    assert github.log(1) == "x"
+
+
 def test_all_pages_of_a_list_are_read(monkeypatch):
     github = GitHub("someone/greeting")
     monkeypatch.setattr(github, "json", lambda where, **query: {"jobs": list(range(query["page"] * 100, query["page"] * 100 + (100 if query["page"] < 3 else 7)))})

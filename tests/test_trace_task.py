@@ -59,6 +59,18 @@ def test_a_run_that_failed_before_the_first_document_has_a_page_too(monkeypatch)
     assert "The documents" not in trace_page.page(task)
 
 
+def test_a_log_that_cant_be_read_is_said_and_never_hidden(monkeypatch):
+    with pytest.raises(run_trace.NotFound, match=f"The log of run {stand.RUN + 101} can't be read, .*: GitHub has none"):
+        run_trace.target(stand.github(monkeypatch, gone=("jobs/1010/",))[0], "10")
+    task = run_trace.trace(stand.github(monkeypatch, gone=("jobs/1010/",))[0], "14")
+    assert len(task.runs) == 1 and task.missing[0].startswith("1 run of the pipeline from that time, because the log can't be read: GitHub has none.")
+
+
+def test_an_old_feature_whose_logs_are_all_gone_still_has_its_phases(monkeypatch):
+    page = trace_page.page(run_trace.trace(stand.github(monkeypatch, gone=("/logs",))[0], "14"))
+    assert "## The steps" not in page and "- **Phase 1: Greeting.** [Pull request 11]" in page and "3 runs of the pipeline from that time" in page
+
+
 def test_a_document_that_a_person_changed(monkeypatch):
     github, _ = stand.github(monkeypatch)
     assert run_trace.trace_task.edited(github, stand.FOLDER, "main") == [("spec.md", "Someone")]

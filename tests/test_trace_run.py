@@ -67,7 +67,7 @@ def test_the_page_of_a_run(monkeypatch):
 
 @pytest.mark.parametrize("text, shown", [
     ("a <img src=x> [b](http://c) @someone *d* | e", r"a &lt;img src=x&gt; \[b\](http://c) @" + "\u200b" + r"someone \*d\* \| e"),
-    ("`x` and\n# y", r"`x` and \# y"), ("one two three four", "one two three …"), ("`cut in the middle", r"\`cut in the …"),
+    ("`x` and\n# y\x1b", r"`x` and \# y"), ("one two three four", "one two three …"), ("`cut in the middle", r"\`cut in the …"),
 ])
 def test_words_from_outside_do_nothing_on_the_page(text, shown):
     assert trace_page.said(text, 14 if "…" in shown else 600) == shown

@@ -28,22 +28,32 @@ def workflow(github: GitHub, phase: bool = False) -> int:
 
 
 def feature_of(github: GitHub, run: dict) -> str:
-    """The feature that a run worked on. Only the log of its first job says it."""
+    """The feature that a run worked on, "" when it never found one. Only the log of its first job says it."""
     jobs = github.every(f"actions/runs/{run['id']}/jobs", "jobs")
     first = next((job for job in jobs if job["name"].endswith("Resolve the feature") and job["conclusion"] == "success"), None)
-    try:
-        found = re.search(r"^\S+ Feature (\S+) on \S+ starting at", github.log(first["id"]), flags=re.M) if first else None
-    except Unavailable:
-        return ""
+    found = re.search(r"^\S+ Feature (\S+) on \S+ starting at", github.log(first["id"]), flags=re.M) if first else None
     return found[1] if found else ""
 
 
-def runs_of(github: GitHub, feature: str, start: datetime, end: datetime) -> list[dict]:
-    """The runs that worked on a feature, the first one first."""
+def runs_of(github: GitHub, feature: str, start: datetime, end: datetime, missing: list[str]) -> list[dict]:
+    """The runs that worked on a feature, the first one first. `missing` gets what couldn't be read."""
     every = [run for run in github.every(f"actions/workflows/{workflow(github)}/runs", "workflow_runs")
              if run["conclusion"] != "skipped" and start <= when(run["created_at"]) <= end]
+    gone: list[str] = []
+
+    def name(run: dict) -> str:
+        try:
+            return feature_of(github, run)
+        except Unavailable as why:
+            gone.append(str(why))
+            return ""
+
     with ThreadPoolExecutor(8) as pool:
-        named = list(pool.map(lambda run: feature_of(github, run), every))
+        named = list(pool.map(name, every))
+    for why in sorted(set(gone)):
+        number = gone.count(why)
+        missing.append(f"{number} run{'s' if number > 1 else ''} of the pipeline from that time, because the log can't be read: {why}. "
+                       "So it isn't known whether this feature was worked on there.")
     return sorted((run for run, name in zip(every, named) if name == feature), key=lambda run: run["created_at"])
 
 
