@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
-"""How a run of the SDLC Pipeline went, from what GitHub keeps. It only reads.
+"""How a feature was built by the SDLC Pipeline, from what GitHub keeps. It only reads.
 
-    run_trace.py https://github.com/owner/name/actions/runs/123    a run
-    run_trace.py --from trace.json                                 the page again, from a trace that was saved
+    run_trace.py 83 --repo owner/name            a pull request, or the `sdlc` issue that began it
+    run_trace.py https://github.com/owner/name/actions/runs/123    the feature that a run worked on
+    run_trace.py 009 --repo owner/name           a feature, by its number or name
+    run_trace.py --from trace.json               the page again, from a trace that was saved
 
 Writes how-it-was-built.md, a page to read, and trace.json, the same as data, into the folder --out.
 It needs Python 3.11 and GitHub's program gh, signed in. Every request it makes is a GET.
@@ -13,29 +15,102 @@ import argparse
 import re
 import sys
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import trace_page
 import trace_record
 import trace_run
+import trace_task
 from trace_github import GitHub, Unavailable
+from trace_run import when
+
+HOUR = timedelta(hours=1)
 
 
 class NotFound(Exception):
     """The target isn't something that the pipeline built. Its text is for the person who asked."""
 
 
+def target(github: GitHub, text: str) -> tuple[str, dict | None]:
+    """The feature that somebody means, and the run if they named one. An issue's title may say "Trace 83"."""
+    text = re.sub(r"^\s*trace\b[\s:]*", "", text, flags=re.I).strip()
+    if found := re.search(r"/actions/runs/(\d+)", text) or re.fullmatch(r"(\d{8,})", text):
+        run = github.json(f"actions/runs/{found[1]}")
+        if branch := re.match(r"(?:feature|phase)/([^/]+)", run["head_branch"] or ""):
+            return branch[1], None   # the check of a phase
+        if run["workflow_id"] != trace_task.workflow(github):
+            raise NotFound(f"Run {found[1]} is one of “{run['name']}”, not of the SDLC Pipeline.")
+        if run["conclusion"] == "skipped":
+            raise NotFound(f"Run {found[1]} was skipped: it had nothing to do.")
+        return trace_task.feature_of(github, run), run
+    if found := re.search(r"/(?:pull|issues)/(\d+)", text) or re.fullmatch(r"#?([1-9]\d*)", text):
+        try:
+            issue = github.json(f"issues/{found[1]}")
+        except Unavailable as why:
+            raise NotFound(f"Number {found[1]} in {github.repository}: {why}.") from None
+        if "pull_request" not in issue:
+            at = when(issue["created_at"])
+            for run in github.every(f"actions/workflows/{trace_task.workflow(github)}/runs", "workflow_runs", event="issues"):
+                if timedelta(0) <= when(run["created_at"]) - at < HOUR and issue["title"] in run["display_title"] and (feature := trace_task.feature_of(github, run)):
+                    return feature, run
+            raise NotFound(f"No run of the pipeline was found that issue {found[1]} began.")
+        pull = github.json(f"pulls/{found[1]}")
+        for branch in (pull["head"]["ref"], pull["base"]["ref"]):
+            if feature := re.match(r"(?:feature|phase)/([^/]+)", branch):
+                return feature[1], None
+        raise NotFound(f"The pipeline didn't build pull request {found[1]}: its branch is {pull['head']['ref']}, not feature/….")
+    names = [one["name"] for one in github.json("contents/sdlc/features") if one["type"] == "dir"]
+    names += [one["ref"].removeprefix("refs/heads/feature/") for one in github.json("git/matching-refs/heads/feature/")]
+    fits = sorted({name for name in names if name == text or name.startswith(f"{text}-")})
+    if len(fits) != 1:
+        raise NotFound(f"{'No feature' if not fits else 'More than one feature'} fits {text!r}" + (f": {', '.join(fits)}" if fits else ""))
+    return fits[0], None
+
+
 def trace(github: GitHub, text: str) -> trace_record.Task:
-    found = re.search(r"/actions/runs/(\d+)", text) or re.fullmatch(r"(\d{8,})", text)
-    if not found:
-        raise NotFound("Say which run: its number or its address.")
-    run = github.json(f"actions/runs/{found[1]}")
-    return trace_record.Task(github.repository, "", run["display_title"], "", "", "no pull request", [trace_run.read(github, run)])
+    feature, named = target(github, text)
+    pulls = github.every("pulls", head=f"{github.repository.partition('/')[0]}:feature/{feature}", state="all") if feature else []
+    pull = next((one for one in pulls if one["merged_at"]), next(iter(pulls), None))
+    ref = pull["head"]["sha"] if pull else f"feature/{feature}"
+    missing: list[str] = []
+
+    def file(name: str, at: str) -> str:
+        try:
+            return github.file(name, at)
+        except Unavailable as why:
+            missing.append(f"`{name}`: {why}")
+            return ""
+
+    folder = f"sdlc/features/{feature}"
+    try:
+        commits = github.every("commits", sha=ref, path=folder) if feature else []
+    except Unavailable:
+        commits = []   # a run that failed before the first document leaves no branch
+    if commits:
+        start = when(commits[-1]["commit"]["committer"]["date"]) - HOUR
+        end = when(pull["closed_at"]) + HOUR if pull and pull["closed_at"] else datetime.now(timezone.utc)
+        found = trace_task.runs_of(github, feature, start, end)
+    elif named:
+        found = [named]
+    else:
+        raise NotFound(f"There are no documents of {feature} in {github.repository}.")
+    with ThreadPoolExecutor(4) as pool:
+        runs = list(pool.map(lambda one: trace_run.read(github, *one), [(run, attempt) for run in found for attempt in range(1, run["run_attempt"] + 1)]))
+    between = trace_task.with_phases(github, runs, trace_task.phase_pulls(github, feature)) if commits else []
+    title = re.search(r"^# Intent:\s*(.+)$", file(f"{folder}/intent.md", ref), flags=re.M) if commits else None
+    merged = bool(pull and pull["merged_at"])
+    task = trace_record.Task(github.repository, feature, title[1].strip() if title else feature or found[0]["display_title"],
+                             f"https://github.com/{github.repository}/tree/{'HEAD' if merged else ref}/{folder}" if commits else "",
+                             pull["html_url"] if pull else "", "merged" if merged else pull["state"] if pull else "no pull request",
+                             runs, between, missing=missing)
+    return task
 
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("target", nargs="?", help="a run: its number or its address")
+    ap.add_argument("target", nargs="?", help="a pull request, an issue, a run or a feature: its number, name or address")
     ap.add_argument("--repo", default="", help="owner/name; not needed with an address")
     ap.add_argument("--out", type=Path, help="the folder to write to; a new temporary one when left out")
     ap.add_argument("--from", dest="saved", type=Path, help="a trace.json that was saved")

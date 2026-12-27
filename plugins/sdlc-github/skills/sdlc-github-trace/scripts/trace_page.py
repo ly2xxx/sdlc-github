@@ -109,6 +109,8 @@ def _steps(task: Task) -> list[str]:
             out += [f"### Run {n} of {len(task.runs)}: {ENDED.get(run.conclusion, said(run.conclusion))}", ""]
         out += [f"{link('The run', run.run_url)} on {day(whole.start_time)}, started by {said(run.started_by)}" + (f", from {said(first)}." if first else "."), "", *_tree(run), ""]
         out += [why(run), ""] if why(run) else []
+        for span in [one for one in task.between if one.parent_id is None and n < len(task.runs) and whole.start_time <= one.end_time <= task.runs[n].spans[0].start_time]:
+            out += [f"Then {link(said(span.name), span.attributes['pull_request'])} was merged: {said(span.attributes['title'])}.", ""]
     return [*out, "GitHub takes some seconds to start a machine for each step. They are in a run's time, but in no step's.", ""]
 
 
@@ -122,6 +124,21 @@ def _tries(task: Task) -> list[str]:
             if any(not rule.passed for rule in tries):
                 out += [f"**Run {n}, try {m}:** " + ("passed." if rule.passed else "refused. " + " ".join(map(said, rule.problems))) + "\n" for m, rule in enumerate(tries, 1)]
     return ["## The tries of the plan", "", "Code checks each plan. One with a problem is sent back to the model once.", "", *out] if out else []
+
+
+def _build(task: Task) -> list[str]:
+    spans = [(run, span) for run in task.runs for span in run.spans if span.attributes.get("phase")] + [(None, span) for span in task.between if span.attributes.get("phase")]
+    out = []
+    for run, span in sorted(spans, key=lambda one: one[1].end_time):
+        checked = inside(run, span) if run else [one for one in task.between if one.parent_id == span.span_id]
+        failed = [one for one in checked if one.status == "ERROR"]
+        tries = ("passed its check" + (f" after {count(len(failed), 'failed one')}" if failed else "")) if checked and checked[-1].status == "OK" else "its check failed" if failed else "no check"
+        rule = next((rule for one in reversed(checked) for rule in one.rules if rule.name.startswith("Phase ")), None)
+        out.append(f"- **{said(span.name).capitalize()}: {said(span.attributes['title'], 120)}.** {link('Pull request ' + str(span.attributes['pull_request']).rpartition('/')[2], span.attributes['pull_request'])}, {tries}" + (f": {said(rule.found.partition(': ')[2])}." if rule and rule.passed and ': ' in rule.found else "."))
+        for one in failed:
+            reason = one.description or " ".join(f"“{rule.name}” found {rule.found}" for rule in one.rules if not rule.passed)
+            out.append(f"  - {link('A check failed', str(one.attributes['url']))}: {said(reason) or 'its log is gone'}.")
+    return ["## The build", "", *out, ""] if out else []
 
 
 def _rules(task: Task) -> list[str]:
@@ -146,6 +163,7 @@ def page(task: Task) -> str:
              f"**{waits[task.state]}** " + (f"{count(len(task.runs), 'run')} of the pipeline, {day(begin)}" + (f" to {day(end) if end.date() != begin.date() else format(end, '%H:%M')}" if end else "") + ". " if begin else "")
              + " · ".join(filter(None, [link("Pull request " + task.pull_request.rpartition("/")[2], task.pull_request) if task.pull_request else "", link("The documents", task.documents) if task.documents else ""])), "",
              *_steps(task), *_tries(task),
+             *_build(task),
              *_rules(task),
              *_left_out(task)]
     return "\n".join(lines).rstrip() + "\n"
