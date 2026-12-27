@@ -4,7 +4,7 @@ Design: [`docs/pipeline-trace.md`](../../docs/pipeline-trace.md) · Base branch:
 
 | Piece | Feature | Issue | Pull request | Status |
 | :-- | :-- | :-- | :-- | :-- |
-| 1: One run, one page | | | | planned |
+| 1: One run, one page | | [13](https://github.com/ly2xxx/sdlc-github/issues/13) | [14](https://github.com/ly2xxx/sdlc-github/pull/14), [15](https://github.com/ly2xxx/sdlc-github/pull/15), [16](https://github.com/ly2xxx/sdlc-github/pull/16), [17](https://github.com/ly2xxx/sdlc-github/pull/17) | merged |
 | 2: The whole task | | | | planned |
 | 3: Kept on GitHub | | | | planned |
 
@@ -13,8 +13,8 @@ pipeline's pull request is open), `merged`.
 
 ## Next
 
-Start piece 1.
+Piece 2.
 
 ## Deviations and follow-ups
 
-None yet.
+- The repository has no `OLLAMA_API_KEY`, so the first run stopped at once (issue 13). The phases of every piece are plain pull requests into `main` instead, checked by the repository's own tests.

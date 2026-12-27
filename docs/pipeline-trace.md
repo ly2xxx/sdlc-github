@@ -27,6 +27,8 @@ A new skill, `sdlc-github-trace`, makes one page that says how a feature went th
 
 ## Done
 
+- Piece 1: `trace_record.py` ([14](https://github.com/ly2xxx/sdlc-github/pull/14)), `trace_github.py` ([15](https://github.com/ly2xxx/sdlc-github/pull/15)), `trace_rules.py` ([16](https://github.com/ly2xxx/sdlc-github/pull/16)), `trace_run.py`, `trace_page.py` and `run_trace.py` for one run ([17](https://github.com/ly2xxx/sdlc-github/pull/17)). Tests with an invented feature, `tests/trace_stand_in.py`.
+
 ## Piece 1: One run, one page
 
 `run_trace.py <run> --repo owner/name --out DIR` writes `how-it-was-built.md` and `trace.json` for one run.
