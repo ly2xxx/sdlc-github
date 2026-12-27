@@ -19,6 +19,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+import trace_evidence
 import trace_page
 import trace_record
 import trace_run
@@ -105,7 +106,39 @@ def trace(github: GitHub, text: str) -> trace_record.Task:
                              f"https://github.com/{github.repository}/tree/{'HEAD' if merged else ref}/{folder}" if commits else "",
                              pull["html_url"] if pull else "", "merged" if merged else pull["state"] if pull else "no pull request",
                              runs, between, missing=missing)
+    if commits:
+        evidence(github, task, file(f"{folder}/plan.md", ref), pull, found)
     return task
+
+
+def evidence(github: GitHub, task: trace_record.Task, plan: str, pull: dict | None, found: list[dict]) -> None:
+    """What stands behind each requirement, from the last run that got that far."""
+    folder, diff, head = f"sdlc/features/{task.feature}", "", ""
+    for run in task.runs:
+        base = pull["base"]["sha"] if pull else next(one["head_sha"] for one in found if one["html_url"] == run.run_url)
+        for span in run.spans:
+            if span.name == "5 review" and span.attributes.get("checked_out"):
+                head = span.attributes["checked_out"]
+                try:
+                    diff = github.diff(base, head)
+                    for one in run.spans:
+                        if one.parent_id == span.span_id and one.call:
+                            one.call.parts = trace_evidence.shown(diff, folder, int(span.attributes.get("max_context_chars") or 60000))
+                except Unavailable as why:
+                    task.missing.append(f"What the review was shown: {why}")
+    head = head or (pull["head"]["sha"] if pull else f"feature/{task.feature}")
+    review = next((span.attributes["said"] for run in reversed(task.runs) for span in run.spans if span.name == "5 review" and span.attributes.get("said")), "")
+    task.requirements = trace_evidence.requirements(plan, review)
+    task.verdict = " ".join(trace_evidence.section(review, "Verdict").split())
+    task.concerns = len(re.findall(r"^- ", trace_evidence.section(review, "Concerns"), flags=re.M))
+    paths = {path for path in re.findall(r"`([\w./-]*test[\w./-]*\.\w+)(?:::[\w:]+)?`", plan)} | {part for part in re.findall(r"^diff --git a/(\S*test\S*) b/", diff, flags=re.M)}
+    files = {}
+    for path in sorted(paths):
+        try:
+            files[path] = github.file(path, head)
+        except Unavailable:
+            continue
+    task.promises = trace_evidence.promises(plan, files) if files else []
 
 
 def main() -> int:
