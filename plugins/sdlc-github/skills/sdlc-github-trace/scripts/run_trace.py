@@ -110,6 +110,9 @@ def trace(github: GitHub, text: str) -> trace_record.Task:
     if commits:
         asked(github, task, found, commits, missing)
         evidence(github, task, file(f"{folder}/plan.md", ref), pull, found)
+        task.first = trace_page.first(task, trace_task.edited(github, folder, ref), file(f"{folder}/build-log.md", ref), pull)
+    else:
+        task.first = trace_page.first(task, [], "", None)
     return task
 
 
