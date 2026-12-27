@@ -38,6 +38,29 @@ def test_the_page_says_what_had_no_room(monkeypatch):
     assert "**The review** (run 2), by `some-model`: 1,000 letters of changes." in page
 
 
+def test_a_pipeline_that_chooses_what_the_review_sees_is_asked_itself(monkeypatch):
+    monkeypatch.setattr(stand, "PIPELINE_PY", stand.PIPELINE_PY + stand.REVIEW_PY)
+    task, _ = trace(monkeypatch)
+    review = {what: call for _, what, call in trace_page.questions(task)}["the review"]
+    assert [(one.name, one.letters, one.shown) for one in review.parts] == [
+        ("cli.py", 300, "whole"), ("hello.py", 500, "whole"), ("README.md", 200, "cut"), ("tests/test_hello.py", 0, "left out")]
+    assert "**The review never saw 1 of the 4 changed files:** `tests/test_hello.py`" in trace_page.page(task) and not task.missing
+
+
+def test_changes_that_fit_need_no_script(monkeypatch):
+    def never(*_):
+        raise AssertionError("asked")
+    monkeypatch.setattr(trace_asked, "pipeline", never)
+    parts = run_trace.reviewed({}, stand.DIFF, stand.FOLDER, 60000)
+    assert [(one.name, one.shown) for one in parts] == [("README.md", "whole"), ("tests/test_hello.py", "whole"), ("hello.py", "whole"), ("cli.py", "whole")]
+
+
+def test_a_long_review_without_its_script_is_said_and_never_guessed(monkeypatch):
+    task, _ = trace(monkeypatch, gone=("/.github/tarball/",))
+    assert "What the review was shown: GitHub has none" in task.missing
+    assert not {what: call for _, what, call in trace_page.questions(task)}["the review"].parts
+
+
 def test_only_the_pipelines_own_script_is_ever_run(tmp_path):
     with pytest.raises(trace_asked.Unavailable, match="didn't use ly2xxx/.github"):
         trace_asked.pipeline({"referenced_workflows": [{"path": "someone/else/.github/workflows/sdlc.yml@main", "sha": "a"}]}, tmp_path)
@@ -58,4 +81,4 @@ def test_the_script_gets_no_token_and_no_home(monkeypatch, tmp_path):
 
 def test_without_the_archives_the_rest_is_still_there(monkeypatch):
     task, _ = trace(monkeypatch, gone=("/tarball/",))
-    assert task.missing == ["What the model was shown for the documents: GitHub has none"] and len(task.runs) == 2
+    assert task.missing == ["What the model was shown for the documents: GitHub has none", "What the review was shown: GitHub has none"] and len(task.runs) == 2

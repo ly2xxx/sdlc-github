@@ -123,6 +123,9 @@ def trace(github: GitHub, text: str) -> trace_record.Task:
     return task
 
 
+BROKEN = (Unavailable, OSError, ValueError, StopIteration, trace_asked.subprocess.TimeoutExpired, trace_asked.tarfile.TarError)
+
+
 def asked(github: GitHub, task: trace_record.Task, found: list[dict], commits: list[dict], missing: list[str]) -> None:
     """The parts of each question for the three documents, worked out again."""
     by_url = {run["html_url"]: run for run in found}
@@ -153,13 +156,25 @@ def asked(github: GitHub, task: trace_record.Task, found: list[dict], commits: l
                     for one in run.spans:
                         if one.parent_id == span.span_id and one.call:
                             one.call.parts = parts
-        except (Unavailable, OSError, ValueError, StopIteration, trace_asked.subprocess.TimeoutExpired, trace_asked.tarfile.TarError) as why:
+        except BROKEN as why:
             missing.append(f"What the model was shown for the documents: {why}")
+
+
+def reviewed(run: dict, diff: str, folder: str, budget: int) -> list[trace_record.Part]:
+    """What the review of a run saw of each changed file. For a long change, the pipeline that this run used is asked."""
+    changes = trace_evidence.changes(diff, folder)
+    if len(changes) > budget:
+        with tempfile.TemporaryDirectory() as at:
+            chosen = trace_asked.review(trace_asked.pipeline(run, Path(at)), changes, budget)
+        if chosen:
+            return trace_evidence.chosen(*chosen)
+    return trace_evidence.shown(diff, folder, budget)
 
 
 def evidence(github: GitHub, task: trace_record.Task, plan: str, pull: dict | None, found: list[dict]) -> None:
     """What stands behind each requirement, from the last run that got that far."""
     folder, diff, head = f"sdlc/features/{task.feature}", "", ""
+    by_url = {run["html_url"]: run for run in found}
     for run in task.runs:
         base = pull["base"]["sha"] if pull else next(one["head_sha"] for one in found if one["html_url"] == run.run_url)
         for span in run.spans:
@@ -169,8 +184,8 @@ def evidence(github: GitHub, task: trace_record.Task, plan: str, pull: dict | No
                     diff = github.diff(base, head)
                     for one in run.spans:
                         if one.parent_id == span.span_id and one.call:
-                            one.call.parts = trace_evidence.shown(diff, folder, int(span.attributes.get("max_context_chars") or 60000))
-                except Unavailable as why:
+                            one.call.parts = reviewed(by_url[run.run_url], diff, folder, int(span.attributes.get("max_context_chars") or 60000))
+                except BROKEN as why:
                     task.missing.append(f"What the review was shown: {why}")
     head = head or (pull["head"]["sha"] if pull else f"feature/{task.feature}")
     review = next((span.attributes["said"] for run in reversed(task.runs) for span in run.spans if span.name == "5 review" and span.attributes.get("said")), "")
