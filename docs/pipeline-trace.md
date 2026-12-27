@@ -23,12 +23,14 @@ A new skill, `sdlc-github-trace`, makes one page that says how a feature went th
 - The review's job is green even when the review failed; `outcome=` tells. The security scan's job has the same name as its rules' source.
 - The bot's commits are `sdlc(<f>): intent|spec|plan`. Their parent is the state that the question was made from. The review's diff is the one from the pull request's base to the commit it checked out, without the three documents, cut at `MAX_CONTEXT_CHARS`.
 - Phases are pull requests into `feature/<f>` from `phase/<f>/<n>`. Their checks are runs of `sdlc-phase.yml` on that branch.
+- Newer versions of `gh` refuse to give out logs, because of their colour codes, without `--allow-escape-sequences`; older ones don't know that option.
 - Whoever can't start a workflow (a Claude session in the cloud) can open an issue with a label.
 
 ## Done
 
 - Piece 1: `trace_record.py` ([14](https://github.com/ly2xxx/sdlc-github/pull/14)), `trace_github.py` ([15](https://github.com/ly2xxx/sdlc-github/pull/15)), `trace_rules.py` ([16](https://github.com/ly2xxx/sdlc-github/pull/16)), `trace_run.py`, `trace_page.py` and `run_trace.py` for one run ([17](https://github.com/ly2xxx/sdlc-github/pull/17)). Tests with an invented feature, `tests/trace_stand_in.py`.
 - Piece 2: `trace_task.py` ([18](https://github.com/ly2xxx/sdlc-github/pull/18)), `trace_evidence.py` ([19](https://github.com/ly2xxx/sdlc-github/pull/19)), `trace_asked.py` ([20](https://github.com/ly2xxx/sdlc-github/pull/20)), `trace_page.first` ([21](https://github.com/ly2xxx/sdlc-github/pull/21)). The command takes any target; what has no trace is one sentence.
+- Piece 3: `actions/sdlc-trace` and `templates/sdlc-trace.yml` ([22](https://github.com/ly2xxx/sdlc-github/pull/22), corrected in [24](https://github.com/ly2xxx/sdlc-github/pull/24)), `SKILL.md`, README, study guide, version 1.6.0 ([26](https://github.com/ly2xxx/sdlc-github/pull/26)).
 
 ## Piece 1: One run, one page
 

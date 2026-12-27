@@ -8,7 +8,7 @@
 - **The review never saw 33 of the 41 changed files, 16 of them program code:** `shows/sports-daily/install.sh`, `shows/sports-daily/look.py`, `shows/sports-daily/prompts.py`, `shows/sports-daily/sources.py`, `shows/sports-daily/stage.py` and 28 more. The changes were cut at 60,000 letters.
 - The question for plan.md had no room for 23 files that the documents name: `shows/sports-daily/install.sh`, `shows/sports-daily/tools/animate.py`, `shows/sports-daily/tools/book.py` and 20 more.
 - Run 1 of 3 stopped: It was stopped by hand during “4 the build”.
-- Run 2 of 3 failed: “5 verify” failed. Whole test suite found exit code 1: 2 failed, 372 passed, 3 warnings in 7.99s. Phase 1: The call found exit code 1: 2 failed, 12 passed in 0.10s.
+- Run 2 of 3 failed: “5 verify” failed. “Whole test suite” found exit code 1: 2 failed, 372 passed, 3 warnings in 7.99s. “Phase 1: The call” found exit code 1: 2 failed, 12 passed in 0.10s.
 - 1 check of a phase failed before the merge.
 - The review doubts 17 of 28 behaviours of the spec.
 - 26 tests that the plan promised have another name or are missing.
@@ -51,7 +51,7 @@ Then [phase 3](https://github.com/ly2xxx/yang_film_studio/pull/146) was merged: 
 0:15  └ 5 verify: failed
 ```
 
-“5 verify” failed. Whole test suite found exit code 1: 2 failed, 372 passed, 3 warnings in 7.99s. Phase 1: The call found exit code 1: 2 failed, 12 passed in 0.10s.
+“5 verify” failed. “Whole test suite” found exit code 1: 2 failed, 372 passed, 3 warnings in 7.99s. “Phase 1: The call” found exit code 1: 2 failed, 12 passed in 0.10s.
 
 Then [phase 1](https://github.com/ly2xxx/yang_film_studio/pull/150) was merged: The install command's test asks for the fonts too.
 
@@ -108,7 +108,7 @@ The plan says which phase delivers what. The review's verdict is a model's opini
 - **Phase 2: The news and the words.** [Pull request 145](https://github.com/ly2xxx/yang_film_studio/pull/145), passed its check: 113 passed in 0.86s.
 - **A fix: the fonts for the pipeline's checks, from main.** [Pull request 148](https://github.com/ly2xxx/yang_film_studio/pull/148), no check.
 - **Phase 3: The stage, and the old code goes.** [Pull request 146](https://github.com/ly2xxx/yang_film_studio/pull/146), passed its check after 1 failed one: 73 passed, 3 warnings in 3.13s.
-  - [A check failed](https://github.com/ly2xxx/yang_film_studio/actions/runs/51311214957): Phase 3: The stage, and the old code goes found exit code 1: 17 failed, 56 passed, 3 warnings in 3.68s.
+  - [A check failed](https://github.com/ly2xxx/yang_film_studio/actions/runs/51311214957): “Phase 3: The stage, and the old code goes” found exit code 1: 17 failed, 56 passed, 3 warnings in 3.68s.
 - **Phase 1: The install command's test asks for the fonts too.** [Pull request 150](https://github.com/ly2xxx/yang_film_studio/pull/150), passed its check: 14 passed in 0.12s.
 - **Phase 2: checks.py says which checks are the engine's.** [Pull request 153](https://github.com/ly2xxx/yang_film_studio/pull/153), passed its check: 113 passed in 0.50s.
 
