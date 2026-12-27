@@ -12,6 +12,7 @@ from datetime import datetime
 
 from trace_record import Run, Span, Task
 
+MOST = 8   # lines of a list that a phone still shows well
 ENDED = {"success": "finished", "failure": "failed", "cancelled": "stopped", "timed_out": "ran out of time", "action_required": "waits for an approval",
          "in_progress": "still running", "queued": "waiting to start"}
 
@@ -126,6 +127,25 @@ def _tries(task: Task) -> list[str]:
     return ["## The tries of the plan", "", "Code checks each plan. One with a problem is sent back to the model once.", "", *out] if out else []
 
 
+def _requirements(task: Task) -> list[str]:
+    if not task.requirements:
+        return []
+    pulls = {str(span.attributes["phase"]): span.attributes["pull_request"] for run in task.runs for span in run.spans if span.attributes.get("phase")}
+    out = ["## From each requirement to its check", "", "The plan says which phase delivers what. The review's verdict is a model's opinion; whether a test exists was looked up.", ""]
+    for n, one in enumerate(task.requirements, 1):
+        where = ", ".join(link(f"phase {number}", pulls.get(number, "")) for number in one.phases) or "the final verification"
+        verdict = f"the review doubts {len(one.doubted)} of {len(one.behaviours)}: {', '.join(map(str, one.doubted))}" if one.doubted else "the review doubts nothing" if task.verdict else "no review"
+        out.append(f"{n}. {said(one.text, 160)}  \n   {where}; {count(len(one.behaviours), 'behaviour')} of spec.md; {verdict}")
+    if task.verdict:
+        out += ["", f"**The review's verdict:** {said(task.verdict)}" + (f" It has {link(count(task.concerns, 'concern'), task.pull_request)}." if task.concerns else "")]
+    if task.promises:
+        lost = [one for one in task.promises if not one.found]
+        out += ["", f"**Tests that the plan promised:** {len(task.promises) - len(lost)} of {len(task.promises)} exist under that name.", ""]
+        out += [f"- Phase {said(one.phase)}: no {code(one.name)}" + (f"; the most similar is {code(one.closest)}" if one.closest else "") for one in lost[:MOST]]
+        out += [f"- And {len(lost) - MOST} more, in trace.json."] if len(lost) > MOST else []
+    return [*out, ""]
+
+
 def _build(task: Task) -> list[str]:
     spans = [(run, span) for run in task.runs for span in run.spans if span.attributes.get("phase")] + [(None, span) for span in task.between if span.attributes.get("phase")]
     out = []
@@ -163,6 +183,7 @@ def page(task: Task) -> str:
              f"**{waits[task.state]}** " + (f"{count(len(task.runs), 'run')} of the pipeline, {day(begin)}" + (f" to {day(end) if end.date() != begin.date() else format(end, '%H:%M')}" if end else "") + ". " if begin else "")
              + " · ".join(filter(None, [link("Pull request " + task.pull_request.rpartition("/")[2], task.pull_request) if task.pull_request else "", link("The documents", task.documents) if task.documents else ""])), "",
              *_steps(task), *_tries(task),
+             *_requirements(task),
              *_build(task),
              *_rules(task),
              *_left_out(task)]
