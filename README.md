@@ -2,13 +2,14 @@
 
 Automated software development with AI through GitHub Actions.
 
-A Claude plugin with six skills. `sdlc-github-setup` makes a repository ready for the
+A Claude plugin with seven skills. `sdlc-github-setup` makes a repository ready for the
 pipeline, `sdlc-github` takes a feature from a one-line idea to a reviewed pull request
 through the [SDLC Pipeline](https://github.com/ly2xxx/.github) on GitHub Actions, and
 `sdlc-github-epic` breaks a feature too big for one run into pieces and builds them in order.
 `sdlc-dependabot-setup` and `sdlc-dependabot-remediate` track a repository's Dependabot alerts
 in one issue and fix them through the pipeline, and `sdlc-github-qa` scores a pull request, a
-branch or a whole repository for quality from 0 to 100. Ollama writes the intent, spec and plan; Claude builds the approved plan one
+branch or a whole repository for quality from 0 to 100. `sdlc-github-trace` shows on one page how a
+feature was built. Ollama writes the intent, spec and plan; Claude builds the approved plan one
 phase at a time, each phase on its own branch and pull request; deterministic checks decide
 whether each phase, and the whole feature, is done. Claude never marks its own work as passed.
 
@@ -105,6 +106,27 @@ In an epic, `sdlc-github-epic` also uses **Context7** for current library facts 
 **Frontend-design** for the look of new screens when the session has them; without them it works
 as before.
 
+### How a feature was built
+
+> use sdlc-github-trace on pull request 83
+
+makes one page of a feature's whole way through the pipeline: every run with its steps and times,
+refused plans and failed checks with their reasons, what stands behind each requirement, which
+files the model never saw, and on top what deserves a person's attention. Here is
+[an example](docs/pipeline-trace-example.md). It is worked out afterwards from what GitHub keeps, so
+it works for features that were built long before, and it changes nothing about the pipeline.
+
+To keep the page on GitHub, the skill offers to add one more workflow,
+[`sdlc-trace.yml`](plugins/sdlc-github/skills/sdlc-github-trace/templates/sdlc-trace.yml). "SDLC
+Trace" runs after each pipeline run and puts the page into its own summary. For an older feature,
+use **Actions > SDLC Trace > Run workflow** with a pull request's number, or open an issue with the
+label `sdlc-trace` and that number as its title. It has read permissions only, needs no key, asks no
+model and reports nothing. The page stays as long as the repository keeps its runs, 90 days unless
+you change it; the run's artifact has it to download.
+
+The code follows ideas of a book about agent systems, one per module: see the
+[study guide](docs/pipeline-trace-guide.md).
+
 ## Set up your repository
 
 In a session on the repository, say:
@@ -183,6 +205,9 @@ Claude:
   linters there, and runs the Security Guidance plugin's own hook over the files with a scratch
   home directory; only if you agree, posts the report on the pull request, keeps the `sdlc-qa`
   issue, and opens `sdlc` issues for the fixes;
+- for a trace, reads runs, logs, commits and pull requests with `gh`, and runs `ly2xxx/.github`'s
+  `sdlc_stage.py` in a temporary folder, without a key or a token, to measure what each question
+  held; only if you agree, adds the trace workflow and its label, and opens an issue to start it;
 - reads workflow runs and their logs.
 
 It sends nothing anywhere else. The pipeline itself calls Ollama Cloud from GitHub Actions with
