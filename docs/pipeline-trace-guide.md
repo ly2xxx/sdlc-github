@@ -42,4 +42,4 @@ The daily shows and this skill follow the same ideas from two sides:
 | Good | exact, with tokens and every answer | nothing in the pipeline changes, and older runs have one too |
 | Price | the program must be changed | what nobody wrote down can't be known |
 
-The first is what the book describes. The second fits a system that works and shouldn't be touched. The shows' guide: [run-trace-guide.md](https://github.com/ly2xxx/.vdlc-shows/blob/main/docs/run-trace-guide.md).
+The first is what the book describes. The second fits a system that works and shouldn't be touched. The shows' guide: [study-guide.md](https://github.com/ly2xxx/.vdlc-shows/blob/main/docs/study-guide.md).
