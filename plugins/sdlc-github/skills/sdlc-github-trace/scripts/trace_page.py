@@ -10,8 +10,9 @@ from __future__ import annotations
 import re
 from datetime import datetime
 
-from trace_record import Run, Span, Task
+from trace_record import Call, Run, Span, Task
 
+MODEL_STEPS = {"1 intent.md": "intent.md", "2 spec.md": "spec.md", "3 plan.md": "plan.md", "5 review": "the review"}
 MOST = 8   # lines of a list that a phone still shows well
 ENDED = {"success": "finished", "failure": "failed", "cancelled": "stopped", "timed_out": "ran out of time", "action_required": "waits for an approval",
          "in_progress": "still running", "queued": "waiting to start"}
@@ -34,6 +35,15 @@ def code(text: object) -> str:
 def names(paths: list[str], most: int = 8) -> str:
     """Files in code letters, other parts of a question in plain ones."""
     return ", ".join(code(one) if re.search(r"[./]\w+(#[\w-]+)?$", one) else said(one[0].lower() + one[1:]) for one in paths[:most]) + (f" and {len(paths) - most} more" if len(paths) > most else "")
+
+
+def by_kind(paths: list[str]) -> list[str]:
+    """Programs first, then their tests, then everything else: a reader looks for the program."""
+    return sorted(paths, key=lambda path: (not program(path), not re.search(r"\.(py|m?[jt]sx?|go|rs|java|rb|sh)$", path), path))
+
+
+def program(path: str) -> bool:
+    return bool(re.search(r"\.(py|m?[jt]sx?|go|rs|java|rb|sh)$", path)) and not re.search(r"(^|/)(tests?|__tests__)/|(^|/)test_|[._](test|spec)\.", path)
 
 
 def count(number: int, word: str) -> str:
@@ -170,6 +180,29 @@ def _rules(task: Task) -> list[str]:
     return ["## The rules", "", "What code decided at the end, before the pull request." if len(task.runs) == 1 else f"What code decided at the end of run {task.runs.index(run) + 1}.", "", *lines, ""]
 
 
+def questions(task: Task) -> list[tuple[int, str, Call]]:
+    """The questions to the model: the run's number, what the answer was for, and the question. A second try had the same parts."""
+    return [(n, MODEL_STEPS[span.name], one.call) for n, run in enumerate(task.runs, 1) for span in run.spans if span.name in MODEL_STEPS
+            for one in inside(run, span)[:1] if one.call]
+
+
+def _asked(task: Task) -> list[str]:
+    out, last = [], {}
+    for n, what, call in questions(task):
+        last[what] = (n, call)
+    for what, (n, call) in last.items():
+        by = {shown: [part for part in call.parts if part.shown == shown] for shown in ("whole", "cut", "left out")}
+        if not call.parts:
+            continue
+        total = sum(part.letters for part in call.parts)
+        out.append(f"**{what[0].upper()}{what[1:]}**" + (f" (run {n})" if len(task.runs) > 1 else "") + f", by {code(call.model)}: {total:,} letters" + (" of changes." if what == "the review" else "."))
+        out += ["", f"- Whole: {names([part.name for part in by['whole']], 12)}"] if by["whole"] else [""]
+        out += [f"- Cut short: {names([part.name for part in by['cut']])}"] if by["cut"] else []
+        out += [f"- **No room for:** {names(by_kind([part.name for part in by['left out']]), 12)}"] if by["left out"] else []
+        out.append("")
+    return ["## What the model was shown", "", "A question has room for a fixed number of letters. What doesn't fit is cut or left out.", "", *out] if out else []
+
+
 def _left_out(task: Task) -> list[str]:
     gone = [*task.missing, *(f"Run {n}: {one}" for n, run in enumerate(task.runs, 1) for one in run.missing)]
     return ["## What isn't here", "", *(f"- {said(one)}" for one in gone),
@@ -186,5 +219,6 @@ def page(task: Task) -> str:
              *_requirements(task),
              *_build(task),
              *_rules(task),
+             *_asked(task),
              *_left_out(task)]
     return "\n".join(lines).rstrip() + "\n"
