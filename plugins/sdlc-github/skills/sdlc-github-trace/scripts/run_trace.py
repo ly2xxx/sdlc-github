@@ -35,6 +35,13 @@ class NotFound(Exception):
     """The target isn't something that the pipeline built. Its text is for the person who asked."""
 
 
+def feature_of(github: GitHub, run: dict) -> str:
+    try:
+        return trace_task.feature_of(github, run)
+    except Unavailable as why:
+        raise NotFound(f"The log of run {run['id']} can't be read, and only it says which feature was worked on: {why}.") from None
+
+
 def target(github: GitHub, text: str) -> tuple[str, dict | None]:
     """The feature that somebody means, and the run if they named one. An issue's title may say "Trace 83"."""
     text = re.sub(r"^\s*trace\b[\s:]*", "", text, flags=re.I).strip()
@@ -46,7 +53,7 @@ def target(github: GitHub, text: str) -> tuple[str, dict | None]:
             raise NotFound(f"Run {found[1]} is one of “{run['name']}”, not of the SDLC Pipeline.")
         if run["conclusion"] == "skipped":
             raise NotFound(f"Run {found[1]} was skipped: it had nothing to do.")
-        return trace_task.feature_of(github, run), run
+        return feature_of(github, run), run
     if found := re.search(r"/(?:pull|issues)/(\d+)", text) or re.fullmatch(r"#?([1-9]\d*)", text):
         try:
             issue = github.json(f"issues/{found[1]}")
@@ -55,7 +62,7 @@ def target(github: GitHub, text: str) -> tuple[str, dict | None]:
         if "pull_request" not in issue:
             at = when(issue["created_at"])
             for run in github.every(f"actions/workflows/{trace_task.workflow(github)}/runs", "workflow_runs", event="issues"):
-                if timedelta(0) <= when(run["created_at"]) - at < HOUR and issue["title"] in run["display_title"] and (feature := trace_task.feature_of(github, run)):
+                if timedelta(0) <= when(run["created_at"]) - at < HOUR and issue["title"] in run["display_title"] and (feature := feature_of(github, run)):
                     return feature, run
             raise NotFound(f"No run of the pipeline was found that issue {found[1]} began.")
         pull = github.json(f"pulls/{found[1]}")
@@ -93,7 +100,7 @@ def trace(github: GitHub, text: str) -> trace_record.Task:
     if commits:
         start = when(commits[-1]["commit"]["committer"]["date"]) - HOUR
         end = when(pull["closed_at"]) + HOUR if pull and pull["closed_at"] else datetime.now(timezone.utc)
-        found = trace_task.runs_of(github, feature, start, end)
+        found = trace_task.runs_of(github, feature, start, end, missing)
     elif named:
         found = [named]
     else:

@@ -11,13 +11,12 @@ jobs:
   look:
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    env:
-      GH_TOKEN: ${{ github.token }}
+    strategy:
+      matrix:
+        target: ["13", "https://github.com/ly2xxx/.vdlc-shows/pull/83"]
     steps:
-      - run: |
-          gh --version
-          j=$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/runs/52068929405/jobs" --jq '.jobs[0].id'); echo "job $j"
-          for a in "application/vnd.github+json" "*/*"; do echo "== $a"; gh api --method GET -H "Accept: $a" "repos/$GITHUB_REPOSITORY/actions/jobs/$j/logs" > out.txt 2> err.txt; echo "exit $?"; head -c 300 err.txt; wc -c out.txt; grep -c "Feature .* starting at" out.txt; grep "Feature .* starting at" out.txt | cat -A | cut -c1-200; done || true
-          python3 --version
-          gh api --method GET -H "Accept: application/vnd.github+json" repos/ly2xxx/.github/tarball/main > a.tgz; echo "tar exit $?"; wc -c a.tgz
-        shell: bash {0}
+      - uses: ly2xxx/sdlc-github/actions/sdlc-trace@claude/great-pasteur-65jcq3
+        continue-on-error: true
+        with:
+          target: ${{ matrix.target }}
+      - run: cat "$RUNNER_TEMP/sdlc-trace/how-it-was-built.md"

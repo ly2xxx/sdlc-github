@@ -20,7 +20,7 @@ ENDED = {"success": "finished", "failure": "failed", "cancelled": "stopped", "ti
 
 def said(text: object, most: int = 600) -> str:
     """Words from outside, on one line, shown as they are: no tag, link, style or mention of their own."""
-    text = " ".join(str(text).split())
+    text = re.sub(r"[\x00-\x1f\x7f-\x9f]", "", " ".join(str(text).split()))
     text = text if len(text) <= most else text[:most].rpartition(" ")[0] + " …"
     # What is in code letters stays so: nothing works inside them. Everything else loses its signs.
     return "".join(one if n % 2 else re.sub(r"([\\`*_\[\]#|~])", r"\\\1", one).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("@", "@\u200b")
@@ -112,6 +112,8 @@ def why(run: Run) -> str:
 
 
 def _steps(task: Task) -> list[str]:
+    if not task.runs:
+        return []
     out = ["## The steps", ""]
     for n, run in enumerate(task.runs, 1):
         whole = run.spans[0]

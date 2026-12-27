@@ -14,6 +14,7 @@ import subprocess
 import time
 from urllib.parse import quote, urlencode
 
+RAW_TEXT = "--allow-escape-sequences"   # newer versions of gh want it for logs; older ones don't know it
 DIFF, RAW = "application/vnd.github.diff", "application/vnd.github.raw+json"
 
 
@@ -21,11 +22,16 @@ class Unavailable(Exception):
     """GitHub doesn't have it, or doesn't give it. Its text says why, in a few words."""
 
 
+def text(answer: bytes) -> str:
+    """An answer as text, without the signs that would colour or steer a terminal."""
+    return re.sub(r"\x1b\[[0-9;?]*[ -/]*[@-~]|[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]", "", answer.decode("utf-8", "replace"))
+
+
 class GitHub:
     def __init__(self, repository: str) -> None:
         if not re.fullmatch(r"[\w.-]+/[\w.-]+", repository):
             raise ValueError(f"{repository!r} is no owner/name")
-        self.repository, self.requests, self._kept = repository, 0, {}
+        self.repository, self.requests, self._kept, self._raw = repository, 0, {}, []
 
     def get(self, path: str, accept: str = "application/vnd.github+json", /, **query: object) -> bytes:
         """The answer to one GET request. The same request is only made once."""
@@ -38,7 +44,7 @@ class GitHub:
         for wait in (1, 3, 0):
             self.requests += 1
             try:
-                done = subprocess.run(command, capture_output=True, timeout=120)
+                done = subprocess.run([*command[:-1], *self._raw, command[-1]], capture_output=True, timeout=120)
             except FileNotFoundError:
                 raise SystemExit("This needs GitHub's program gh, signed in: https://cli.github.com, then `gh auth login`.") from None
             except subprocess.TimeoutExpired:
@@ -46,6 +52,9 @@ class GitHub:
             if done.returncode == 0:
                 return done.stdout
             said = done.stderr.decode(errors="replace").strip()
+            if RAW_TEXT in said and not self._raw:
+                self._raw = [RAW_TEXT]   # safe here: the answer isn't shown in a terminal, and `text` takes the signs out
+                continue
             if not wait or not re.search(r"HTTP 5\d\d", said):
                 break
             time.sleep(wait)
@@ -68,10 +77,10 @@ class GitHub:
         return found
 
     def file(self, path: str, ref: str) -> str:
-        return self.get(f"contents/{quote(path)}", RAW, ref=ref).decode("utf-8", "replace")
+        return text(self.get(f"contents/{quote(path)}", RAW, ref=ref))
 
     def log(self, job: int) -> str:
-        return self.get(f"actions/jobs/{job}/logs").decode("utf-8", "replace")
+        return text(self.get(f"actions/jobs/{job}/logs"))
 
     def diff(self, base: str, head: str) -> str:
         """What `head` changed since it left `base`, as git writes it."""
