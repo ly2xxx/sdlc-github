@@ -13,7 +13,7 @@ jobs:
     timeout-minutes: 5
     strategy:
       matrix:
-        target: ["13", "https://github.com/ly2xxx/.vdlc-shows/pull/83"]
+        target: ["https://github.com/ly2xxx/yang_film_studio/pull/152", "https://github.com/ly2xxx/.vdlc-shows/pull/83"]
     steps:
       - uses: ly2xxx/sdlc-github/actions/sdlc-trace@claude/great-pasteur-65jcq3
         continue-on-error: true

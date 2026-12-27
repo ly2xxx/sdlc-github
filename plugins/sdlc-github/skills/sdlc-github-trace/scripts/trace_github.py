@@ -44,7 +44,7 @@ class GitHub:
         for wait in (1, 3, 0):
             self.requests += 1
             try:
-                done = subprocess.run([*command[:-1], *self._raw, command[-1]], capture_output=True, timeout=120)
+                done = subprocess.run(asked := [*command[:-1], *self._raw, command[-1]], capture_output=True, timeout=120)
             except FileNotFoundError:
                 raise SystemExit("This needs GitHub's program gh, signed in: https://cli.github.com, then `gh auth login`.") from None
             except subprocess.TimeoutExpired:
@@ -52,7 +52,7 @@ class GitHub:
             if done.returncode == 0:
                 return done.stdout
             said = done.stderr.decode(errors="replace").strip()
-            if RAW_TEXT in said and not self._raw:
+            if RAW_TEXT in said and RAW_TEXT not in asked:   # another request may have learnt it meanwhile
                 self._raw = [RAW_TEXT]   # safe here: the answer isn't shown in a terminal, and `text` takes the signs out
                 continue
             if not wait or not re.search(r"HTTP 5\d\d", said):
