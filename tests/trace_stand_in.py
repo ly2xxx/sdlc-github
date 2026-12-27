@@ -105,6 +105,17 @@ def prompt_parts(stage, folder, files, budget, idea):
 '''
 
 
+# A later version of the pipeline chooses itself what the review sees: here the program files first.
+REVIEW_PY = '''
+def review_diff(diff, budget):
+    import os
+    assert "GH_TOKEN" not in os.environ and "HOME" not in os.environ and "plan.md" not in diff
+    parts = {part.split(" b/")[1].split("\\n")[0]: part for part in diff.split("diff --git ") if part}
+    whole = "".join("diff --git " + parts[name] for name in ("cli.py", "hello.py"))
+    return whole + ("diff --git " + parts["README.md"])[:budget - len(whole)], ["README.md"], ["tests/test_hello.py"]
+'''
+
+
 def at(minutes: float) -> str:
     return (DAY + timedelta(minutes=minutes)).strftime("%Y-%m-%dT%H:%M:%SZ")
 

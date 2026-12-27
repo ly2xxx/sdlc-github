@@ -79,13 +79,27 @@ def promises(plan: str, files: dict[str, str]) -> list[Promise]:
     return out
 
 
+def files(diff: str) -> list[tuple[str, str]]:
+    """Each changed file with its part of the diff."""
+    parts = re.split(r"^(?=diff --git )", diff, flags=re.M)
+    return [(path[1], part) for part in parts if (path := re.match(r'diff --git "?a/.+? "?b/(.+?)"?\n', part))]
+
+
+def changes(diff: str, folder: str) -> str:
+    """The diff that the review is about: without the three documents."""
+    return "".join(part for path, part in files(diff) if path not in [f"{folder}/{name}" for name in OUTSIDE])
+
+
 def shown(diff: str, folder: str, budget: int) -> list[Part]:
-    """What the review's question had of each changed file: the pipeline cuts the whole diff at `budget` letters."""
+    """What the review's question had of each changed file, when the pipeline cuts the whole diff at `budget` letters."""
     out, used = [], 0
-    for part in re.split(r"^(?=diff --git )", diff, flags=re.M):
-        if not (path := re.match(r'diff --git "?a/.+? "?b/(.+?)"?\n', part)) or path[1] in [f"{folder}/{name}" for name in OUTSIDE]:
-            continue
+    for path, part in files(changes(diff, folder)):
         room = max(0, budget - used)
-        out.append(Part(path[1], min(len(part), room), "whole" if len(part) <= room else "cut" if room else "left out"))
+        out.append(Part(path, min(len(part), room), "whole" if len(part) <= room else "cut" if room else "left out"))
         used += len(part)
     return out
+
+
+def chosen(text: str, cut: list[str], missing: list[str]) -> list[Part]:
+    """The same, when the pipeline chose the files itself: what it showed, which are cut, and which are missing."""
+    return [Part(path, len(part), "cut" if path in cut else "whole") for path, part in files(text)] + [Part(path, 0, "left out") for path in missing]

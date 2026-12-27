@@ -1,4 +1,4 @@
-"""What the model was shown when it wrote intent.md, spec.md and plan.md.
+"""What the model was shown when it wrote intent.md, spec.md and plan.md, and when it reviewed a long change.
 
 The book's idea: LiteLLM (chapter 4) and RAG (chapter 6) together: a question to a model is made of parts, there is only
 so much room, and whoever wants to understand an answer has to know which parts were there.
@@ -34,6 +34,13 @@ parts, _ = s.prompt_parts(stage, s.Path(folder), files, int(budget), idea)
 print(json.dumps({"parts": [[p.splitlines()[0] if n else "the instructions", len(p), "... (truncated)" in p[-40:]] for n, p in enumerate(parts)], "named": sorted(set(named))}))
 """
 
+REVIEW = """
+import json, sys
+sys.path.insert(0, sys.argv[1])
+import sdlc_stage as s
+print(json.dumps(s.review_diff(sys.stdin.buffer.read().decode(), int(sys.argv[2])) if hasattr(s, "review_diff") else None))
+"""
+
 
 def unpack(archive: bytes, folder: Path) -> Path:
     """The files of an archive, without what would land outside `folder`. GitHub puts them all in one folder."""
@@ -50,18 +57,29 @@ def pipeline(run: dict, folder: Path) -> Path:
     return unpack(GitHub(PIPELINE).archive(used["sha"]), folder) / "actions" / "sdlc-stage"
 
 
+def ask(code: str, *arguments: str, env: dict[str, str] | None = None, cwd: Path | None = None, said: str = "") -> object:
+    """What the pipeline's script answers, run apart from this one: without a key, a token or a home."""
+    clean = {key: os.environ[key] for key in ("PATH", "SYSTEMROOT", "TEMP", "TMP") if key in os.environ}
+    done = subprocess.run([sys.executable, "-I", "-c", code, *arguments], cwd=cwd, input=said.encode(), capture_output=True, timeout=60,
+                          env={**clean, "PYTHONDONTWRITEBYTECODE": "1", **(env or {})})
+    if done.returncode:
+        raise Unavailable("the pipeline's script couldn't be asked: " + (done.stderr.decode(errors="replace").strip().splitlines() or ["no reason given"])[-1][:200])
+    return json.loads(done.stdout)
+
+
+def review(script: Path, diff: str, budget: int) -> tuple[str, list[str], list[str]] | None:
+    """What the review sees of a long change: the text, the files that are cut, and the missing ones.
+    None with an older pipeline, which cuts the whole diff at `budget` letters."""
+    return ask(REVIEW, str(script), str(budget), said=diff)
+
+
 def parts(script: Path, repository: Path, stage: str, folder: str, settings: dict[str, str]) -> list[Part]:
     """The parts of one stage's question. `repository` is as it was when the stage began."""
-    clean = {key: os.environ[key] for key in ("PATH", "SYSTEMROOT", "TEMP", "TMP") if key in os.environ}
-    clean |= {"SDLC_FEATURE": folder.rpartition("/")[2], "SDLC_DESIGN": settings.get("sdlc_design", ""), "ACTOR": settings.get("actor", ""),
-              "TEST_COMMAND": settings.get("test_command", ""), "INSTALL_COMMAND": settings.get("install_command", ""),
-              "FEATURES_DIR": settings.get("features_dir", "sdlc/features"), "PYTHONDONTWRITEBYTECODE": "1"}
+    env = {"SDLC_FEATURE": folder.rpartition("/")[2], "SDLC_DESIGN": settings.get("sdlc_design", ""), "ACTOR": settings.get("actor", ""),
+           "TEST_COMMAND": settings.get("test_command", ""), "INSTALL_COMMAND": settings.get("install_command", ""),
+           "FEATURES_DIR": settings.get("features_dir", "sdlc/features")}
     budget = settings.get("max_context_chars") or "60000"
-    done = subprocess.run([sys.executable, "-I", "-c", MEASURE, str(script), stage, folder, settings.get("idea", ""), budget],
-                          cwd=repository, env=clean, capture_output=True, text=True, timeout=60)
-    if done.returncode:
-        raise Unavailable("the pipeline's script couldn't be asked: " + (done.stderr.strip().splitlines() or ["no reason given"])[-1][:200])
-    said = json.loads(done.stdout)
+    said = ask(MEASURE, str(script), stage, folder, settings.get("idea", ""), budget, env=env, cwd=repository)
     out = []
     for name, letters, cut in said["parts"]:
         name = re.sub(r"^#+ (Design: )?", "", name)
