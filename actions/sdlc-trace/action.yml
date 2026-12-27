@@ -1,0 +1,34 @@
+name: SDLC Trace
+description: Puts the page "How it was built" of a feature of the SDLC Pipeline into the run's summary. It only reads.
+
+# The book's idea: OpenTelemetry (chapter 8), the exporter. A trace is only useful where people look for it later, so a
+# program hands its traces to a place that keeps them.
+# Ours: that place is GitHub itself, a run's summary and an artifact. A real exporter sends them to a server (Jaeger).
+
+inputs:
+  target:
+    description: "What to trace: a pull request, an sdlc issue, a run or a feature; its number, name or address."
+    required: true
+  github-token:
+    description: The token to read this repository with. Read access is all it needs.
+    default: ${{ github.token }}
+
+runs:
+  using: composite
+  steps:
+    - name: Make the page
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        TARGET: ${{ inputs.target }}   # as a variable, so that nobody's title is ever run as a command
+      run: |
+        out="$RUNNER_TEMP/sdlc-trace"
+        script="$GITHUB_ACTION_PATH/../../plugins/sdlc-github/skills/sdlc-github-trace/scripts/run_trace.py"
+        python3 "$script" --repo "$GITHUB_REPOSITORY" --out "$out" -- "$TARGET" || echo "The script ended with $?."
+        # When the pipeline didn't build the target, the page says so. Without a page, the script itself broke.
+        [ -f "$out/how-it-was-built.md" ] || { echo "::error::There is no page. The lines above say why."; exit 1; }
+        cat "$out/how-it-was-built.md" >> "$GITHUB_STEP_SUMMARY"
+    - uses: actions/upload-artifact@v4
+      with:
+        name: how-it-was-built
+        path: ${{ runner.temp }}/sdlc-trace
