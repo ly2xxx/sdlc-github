@@ -1,0 +1,45 @@
+name: SDLC Trace
+
+# How a feature was built, on one page in this run's summary: every run of the SDLC Pipeline with its steps and times,
+# what was refused and why, what stands behind each requirement, and what the model never got to see.
+#
+# It starts by itself after each run of the pipeline. For an older feature: Run workflow with a pull request's number,
+# or an issue labelled "sdlc-trace" with that number as its title. The summary stays as long as the run does (Settings ->
+# Actions -> General -> retention; 90 days unless changed). The artifact holds the same page to download.
+#
+# It only reads, needs no key, asks no model, and changes nothing about the pipeline. To stop it, delete this file.
+# https://github.com/ly2xxx/sdlc-github/blob/main/plugins/sdlc-github/skills/sdlc-github-trace/SKILL.md
+
+run-name: "How it was built · ${{ inputs.target || github.event.issue.title || github.event.workflow_run.display_title }}"
+
+on:
+  workflow_run:
+    workflows: [SDLC Pipeline]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "A pull request, an sdlc issue, a run or a feature: its number, name or address"
+        required: true
+  issues:
+    types: [labeled]
+
+permissions:
+  actions: read
+  contents: read
+  issues: read
+  pull-requests: read
+
+jobs:
+  trace:
+    # The pipeline's workflow is also started, and skipped, for every other label on an issue.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'issues' && github.event.label.name == 'sdlc-trace') ||
+      (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion != 'skipped')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: ly2xxx/sdlc-github/actions/sdlc-trace@main
+        with:
+          target: ${{ inputs.target || github.event.issue.title || github.event.workflow_run.html_url }}

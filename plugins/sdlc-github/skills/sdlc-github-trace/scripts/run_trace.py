@@ -187,6 +187,9 @@ def main() -> int:
     ap.add_argument("--out", type=Path, help="the folder to write to; a new temporary one when left out")
     ap.add_argument("--from", dest="saved", type=Path, help="a trace.json that was saved")
     args = ap.parse_args()
+    out = args.out or Path(tempfile.mkdtemp(prefix="sdlc-trace-"))
+    out.mkdir(parents=True, exist_ok=True)
+    page = out / "how-it-was-built.md"
     if args.saved:
         task = trace_record.load(args.saved.read_text(encoding="utf-8"))
     else:
@@ -199,12 +202,11 @@ def main() -> int:
             print(f"{github.requests} requests to GitHub, all of them GET")
         except (NotFound, Unavailable) as why:
             print(f"No trace: {why}", file=sys.stderr)
+            page.write_text(f"# No trace\n\n{trace_page.said(why)}\n", encoding="utf-8")
             return 1
-    out = args.out or Path(tempfile.mkdtemp(prefix="sdlc-trace-"))
-    out.mkdir(parents=True, exist_ok=True)
-    (out / "how-it-was-built.md").write_text(trace_page.page(task), encoding="utf-8")
+    page.write_text(trace_page.page(task), encoding="utf-8")
     (out / "trace.json").write_text(trace_record.dump(task), encoding="utf-8")
-    print(f"{out / 'how-it-was-built.md'}\n{out / 'trace.json'}")
+    print(f"{page}\n{out / 'trace.json'}")
     return 0
 
 
