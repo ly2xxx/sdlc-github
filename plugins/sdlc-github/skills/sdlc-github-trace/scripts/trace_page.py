@@ -209,12 +209,56 @@ def _left_out(task: Task) -> list[str]:
             "- The words of a refused plan, the tokens, and what the builder tried before each pull request: GitHub doesn't have them.", ""]
 
 
+# ---------------------------------------------------------------- what to read first
+
+def first(task: Task, edits: list[tuple[str, str]], build_log: str, pull: dict | None) -> list[str]:
+    """What a person should look at, the most important first. Only facts from the trace."""
+    out = []
+    checked = [span.attributes.get("checked_out") for run in task.runs for span in run.spans if span.name == "5 verify" and span.status == "OK"]
+    if pull and checked and checked[-1] and checked[-1] != pull["head"]["sha"]:
+        out.append(f"The pull request's last commit ({code(pull['head']['sha'][:7])}) isn't the one that was verified ({code(str(checked[-1])[:7])}).")
+    if pull and not checked:
+        out.append("No run of the pipeline verified this pull request.")
+    for _, what, call in reversed(questions(task)):
+        if what == "the review":
+            lost = [part.name for part in call.parts if part.shown == "left out"]
+            if lost:
+                programs = sum(map(program, lost))
+                kind = (", all program code" if programs > 1 else ", a program") if programs == len(lost) else f", {programs} of them program code" if programs else ""
+                out.append(f"**The review never saw {len(lost)} of the {len(call.parts)} changed files{kind}:** {names(by_kind(lost), 5)}. The changes were cut at {sum(part.letters for part in call.parts):,} letters.")
+            break
+    for _, what, call in reversed(questions(task)):
+        if what == "plan.md" and (lost := [part.name for part in call.parts if part.shown == "left out"]):
+            out.append(f"The question for plan.md had no room for {count(len(lost), 'file')} that the documents name: {names(by_kind(lost), 3)}.")
+            break
+    for n, run in enumerate(task.runs, 1):
+        if run.conclusion != "success" and why(run):
+            out.append((f"Run {n} of {len(task.runs)}" if len(task.runs) > 1 else "The run") + f" {ENDED.get(run.conclusion, 'ended')}: {why(run)}")
+    failed = [span for spans in [task.between, *(run.spans for run in task.runs)] for span in spans if span.name == "check" and span.status == "ERROR"]
+    if failed:
+        out.append(f"{count(len(failed), 'check')} of a phase failed before the merge.")
+    refused = sum(1 for run in task.runs for span in run.spans for rule in span.rules if rule.name == "Complete plan" and not rule.passed)
+    if refused:
+        out.append(f"{count(refused, 'plan')} {'was' if refused == 1 else 'were'} refused by the rules.")
+    doubted = {n for one in task.requirements for n in one.doubted}
+    if doubted:
+        out.append(f"The review doubts {len(doubted)} of {len({n for one in task.requirements for n in one.behaviours})} behaviours of the spec.")
+    if lost := [one for one in task.promises if not one.found]:
+        out.append(f"{count(len(lost), 'test')} that the plan promised {'has' if len(lost) == 1 else 'have'} another name or {'is' if len(lost) == 1 else 'are'} missing.")
+    if edits:
+        out.append("Changed by a person after the model wrote it: " + ", ".join(sorted({f"{name} by {said(who)}" for name, who in edits})) + ".")
+    if deviations := len(re.findall(r"^- ", "\n".join(re.findall(r"^\**Deviations?\b.*?\n(.*?)(?=^#|\Z)", build_log, flags=re.M | re.S)), flags=re.M)):
+        out.append(f"The builder noted {count(deviations, 'deviation')} from the plan in the build log.")
+    return out
+
+
 def page(task: Task) -> str:
     begin, end = task.runs[0].spans[0].start_time if task.runs else None, max((run.spans[0].end_time for run in task.runs if run.spans[0].end_time), default=None)
     waits = {"merged": "Built and merged.", "open": "The pull request is open.", "closed": "The pull request was closed without a merge.", "no pull request": "There is no pull request yet."}
     lines = [f"# How it was built: {said(task.title)}", "",
              f"**{waits[task.state]}** " + (f"{count(len(task.runs), 'run')} of the pipeline, {day(begin)}" + (f" to {day(end) if end.date() != begin.date() else format(end, '%H:%M')}" if end else "") + ". " if begin else "")
              + " · ".join(filter(None, [link("Pull request " + task.pull_request.rpartition("/")[2], task.pull_request) if task.pull_request else "", link("The documents", task.documents) if task.documents else ""])), "",
+             "## Read these first", "", *(f"- {one}" for one in task.first or ["Nothing stands out: every step passed at the first try."]), "",
              *_steps(task), *_tries(task),
              *_requirements(task),
              *_build(task),
