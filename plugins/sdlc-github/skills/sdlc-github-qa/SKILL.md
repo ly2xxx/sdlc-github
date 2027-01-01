@@ -38,7 +38,7 @@ check the skills → pick the target (PR, branch, repo) → tests → changes ha
 | Skill | Needed | Does here | It is there when |
 | :-- | :-- | :-- | :-- |
 | Code-review (`code-review`, or the `code-review` plugin) | required | Step 5: finds bugs, ranked important / pre_existing / nit | it is in this session's skill list |
-| Security Guidance (`security-guidance` plugin) | required | Step 6: its hook's warnings, run over the target's files | `find ~/.claude/plugins -path '*security-guidance*' -name security_reminder_hook.py` prints a path |
+| Security Guidance (`security-guidance` plugin) | required | Step 6: its hook's warnings, run over the target's files | `python3 scripts/security_scan.py` prints `[]` (exit 0): it found the plugin's hook, and the hook warned about a test file |
 | Superpowers (`superpowers:*`) | required | Steps 2–3 and every claim: `verification-before-completion`, `systematic-debugging` for a failing check, `test-driven-development` to judge if changes are tested | `superpowers:verification-before-completion` is in the skill list |
 | typescript-lsp (`typescript-lsp` plugin) | optional | Step 4: type errors from the language server | the code has `.ts`/`.tsx` files and an LSP tool is in this session |
 
@@ -49,7 +49,7 @@ Beside this skill, in `scripts/` (standard library only; run them with `python3`
 | Script | Does |
 | :-- | :-- |
 | `scripts/qa_score.py qa.json [--gate 75] [--json]` | The score, grade and per-category reasons, as Markdown. Exit 0 = at or above the gate, 1 = below, 2 = bad `qa.json`. `--json` prints one summary line for the tracking issue. |
-| `scripts/security_scan.py FILE…` | Feeds each file to the Security Guidance hook as a Write and lists its warnings as JSON. Exit 1 = warnings, 2 = no hook. |
+| `scripts/security_scan.py FILE…` | Feeds each file to the Security Guidance hook as a Write and lists its warnings as JSON. Exit 1 = warnings, 2 = no hook, or one it can't read. |
 
 `templates/qa.json` is the form you fill in: every category, with the statuses it takes.
 
@@ -130,7 +130,8 @@ summary into `review.findings`. A finding in the `security` category goes in
 ## 6. Security
 
 1. `python3 scripts/security_scan.py $(cat <scope file>) > security.json`. Exit 2 means
-   the hook wasn't found: go back to step 0.
+   the hook wasn't found, or stayed silent on a file it must warn about: read the
+   message, and record the category as `not_run` if it can't be solved.
 2. Read every warning at its place in the code. The hook matches patterns, so decide:
    - **high**: someone without access can exploit it: injection, raw HTML or a shell
      command built from user input, a secret in the code, a workflow that runs an
