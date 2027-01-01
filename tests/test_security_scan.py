@@ -99,3 +99,15 @@ def test_a_hook_that_warns_about_nothing_is_an_error_not_a_pass(tmp_path, capsys
         assert s.main(["--hook", str(hook), str(good)]) == 2
         out = capsys.readouterr()
         assert out.out == "" and "security_scan:" in out.err
+
+
+def test_the_plugins_own_notice_is_not_a_warning_about_a_file(tmp_path, capsys):
+    notice = """
+import os
+if os.environ.get("ENABLE_CODE_SECURITY_REVIEW", "1") != "0":
+    out["systemMessage"] = "the AI security review is not running: no credentials"
+"""
+    hook = synced_plugin(tmp_path, JSON_HOOK.replace("print(json.dumps(out))", notice + "print(json.dumps(out))"))
+    good = tmp_path / "good.js"
+    good.write_text("const a = 1;")
+    assert s.main(["--hook", str(hook), str(good)]) == 0, capsys.readouterr().out

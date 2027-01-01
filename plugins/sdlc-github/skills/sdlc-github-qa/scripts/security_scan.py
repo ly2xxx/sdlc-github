@@ -85,7 +85,9 @@ def run_hook(hook, path, index, scratch):
         return f"could not read the file: {e}"
     payload = {"session_id": f"sdlc-qa-{index}", "hook_event_name": event_for(hook), "tool_name": "Write",
                "tool_input": {"file_path": str(Path(path).resolve()), "content": content}, "tool_response": {}}
-    env = dict(os.environ, HOME=scratch, ENABLE_SECURITY_REMINDER="1")
+    # The plugin's AI review of commits plays no part here. Left on, its notice that it has no
+    # credentials would be taken for a warning about a file.
+    env = dict(os.environ, HOME=scratch, ENABLE_SECURITY_REMINDER="1", ENABLE_CODE_SECURITY_REVIEW="0")
     proc = subprocess.run([sys.executable, str(hook)], input=json.dumps(payload), capture_output=True,
                           text=True, env=env, timeout=60)
     if proc.returncode == 0:
